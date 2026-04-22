@@ -7,6 +7,12 @@ import sys
 project_root = os.path.dirname(os.path.abspath(__file__))
 os.environ["PATH"] = project_root + os.pathsep + os.environ.get("PATH", "")
 
+# Keep matplotlib's cache inside the project so desktop runs do not depend
+# on a writable home-directory cache location.
+mpl_cache_dir = os.path.join(project_root, ".mplconfig")
+os.makedirs(mpl_cache_dir, exist_ok=True)
+os.environ.setdefault("MPLCONFIGDIR", mpl_cache_dir)
+
 # Add NVIDIA CUDA DLL directories to PATH so onnxruntime-gpu can find them
 nvidia_dir = os.path.join(project_root, "venv", "Lib", "site-packages", "nvidia")
 if os.path.isdir(nvidia_dir):

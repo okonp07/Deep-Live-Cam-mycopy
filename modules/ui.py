@@ -10,7 +10,6 @@ import json
 import queue
 import threading
 import numpy as np
-import requests
 import tempfile
 import modules.globals
 import modules.metadata
@@ -36,6 +35,11 @@ from modules.gettext import LanguageManager
 from modules.ui_tooltip import ToolTip
 from modules import globals
 import platform
+
+try:
+    import requests
+except ImportError:
+    requests = None
 
 if platform.system() == "Windows":
     from pygrabber.dshow_graph import FilterGraph
@@ -776,6 +780,9 @@ def update_tumbler(var: str, value: bool) -> None:
 
 def fetch_random_face() -> None:
     PREVIEW.withdraw()
+    if requests is None:
+        update_status("Random face download is unavailable because requests is not installed.")
+        return
     try:
         response = requests.get(
             "https://thispersondoesnotexist.com/",
@@ -1533,4 +1540,3 @@ def update_webcam_target(
         else:
             update_pop_live_status("Face could not be detected in last upload!")
         return map
-

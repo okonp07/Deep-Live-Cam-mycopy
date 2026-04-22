@@ -35,6 +35,8 @@ def _load_face_swapper_module():
         lambda *args, **kwargs: (True, types.SimpleNamespace(tofile=lambda *_: None)),
     )
     fake_insightface = types.ModuleType("insightface")
+    fake_insightface_utils = types.ModuleType("insightface.utils")
+    fake_insightface_utils.face_align = object()
 
     fake_globals = types.ModuleType("modules.globals")
     fake_globals.execution_providers = []
@@ -75,6 +77,7 @@ def _load_face_swapper_module():
         {
             "cv2": fake_cv2,
             "insightface": fake_insightface,
+            "insightface.utils": fake_insightface_utils,
             "numpy": fake_numpy,
             "modules.globals": fake_globals,
             "modules.processors.frame.core": fake_core,

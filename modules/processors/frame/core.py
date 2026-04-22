@@ -128,12 +128,17 @@ def process_video_in_memory(source_path: str, target_path: str, fps: float) -> b
     import cv2
     from modules.face_analyser import get_one_face
     from modules.utilities import (
+        get_ffmpeg_path,
         get_video_dimensions,
         estimate_frame_count,
         get_temp_output_path,
     )
 
     temp_output_path = get_temp_output_path(target_path)
+    ffmpeg_path = get_ffmpeg_path()
+    if not ffmpeg_path:
+        print("[DLC.CORE] ffmpeg executable is not available.")
+        return False
 
     # --- Pre-load source face (needed by face_swapper in simple mode) ---
     source_face = None
@@ -271,7 +276,7 @@ def _run_pipe_pipeline(
 
     # --- Reader: decode source video to raw BGR24 on stdout ---
     reader_cmd = [
-        'ffmpeg', '-hide_banner',
+        ffmpeg_path, '-hide_banner',
         '-hwaccel', 'auto',
         '-i', target_path,
         '-f', 'rawvideo',
@@ -282,7 +287,7 @@ def _run_pipe_pipeline(
 
     # --- Writer: encode raw BGR24 from stdin ---
     writer_cmd = [
-        'ffmpeg', '-hide_banner',
+        ffmpeg_path, '-hide_banner',
         '-f', 'rawvideo',
         '-pix_fmt', 'bgr24',
         '-s', f'{width}x{height}',

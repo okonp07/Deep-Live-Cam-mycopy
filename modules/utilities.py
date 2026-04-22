@@ -8,6 +8,7 @@ import subprocess
 import urllib
 from pathlib import Path
 from typing import List, Any
+import cv2
 from tqdm import tqdm
 
 import modules.globals
@@ -16,10 +17,25 @@ TEMP_FILE = "temp.mp4"
 TEMP_DIRECTORY = "temp"
 
 
+def get_ffmpeg_path() -> str | None:
+    ffmpeg_path = shutil.which("ffmpeg")
+    if ffmpeg_path:
+        return ffmpeg_path
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return None
+
+
 def run_ffmpeg(args: List[str]) -> bool:
     """Run ffmpeg with hardware acceleration and optimized settings."""
+    ffmpeg_path = get_ffmpeg_path()
+    if not ffmpeg_path:
+        print("ffmpeg executable not found. Install ffmpeg or imageio-ffmpeg.")
+        return False
     commands = [
-        "ffmpeg",
+        ffmpeg_path,
         "-hide_banner",
         "-hwaccel", "auto",  # Auto-detect hardware acceleration
         "-hwaccel_output_format", "auto",  # Use hardware format when possible
@@ -40,22 +56,12 @@ def run_ffmpeg(args: List[str]) -> bool:
 
 
 def detect_fps(target_path: str) -> float:
-    command = [
-        "ffprobe",
-        "-v",
-        "error",
-        "-select_streams",
-        "v:0",
-        "-show_entries",
-        "stream=r_frame_rate",
-        "-of",
-        "default=noprint_wrappers=1:nokey=1",
-        target_path,
-    ]
-    output = subprocess.check_output(command).decode().strip().split("/")
     try:
-        numerator, denominator = map(int, output)
-        return numerator / denominator
+        capture = cv2.VideoCapture(target_path)
+        fps = capture.get(cv2.CAP_PROP_FPS)
+        capture.release()
+        if fps and fps > 0:
+            return fps
     except Exception:
         pass
     return 30.0
@@ -262,7 +268,7 @@ def clean_temp(target_path: str) -> None:
 
 
 def has_image_extension(image_path: str) -> bool:
-    return image_path.lower().endswith(("png", "jpg", "jpeg"))
+    return image_path.lower().endswith(("png", "jpg", "jpeg", "gif", "bmp"))
 
 
 def is_image(image_path: str) -> bool:
@@ -288,13 +294,7 @@ def conditional_download(download_directory_path: str, urls: List[str]) -> None:
         )
         if not os.path.exists(download_file_path):
             request = urllib.request.Request(url)
-            
-            # Create a specific SSL context for macOS to avoid globally disabling verification
-            ctx = None
-            if platform.system().lower() == "darwin":
-                ctx = ssl._create_unverified_context()
-                
-            response = urllib.request.urlopen(request, context=ctx)
+            response = urllib.request.urlopen(request, context=ssl.create_default_context())
             total = int(response.headers.get("Content-Length", 0))
             with tqdm(
                 total=total,
@@ -317,32 +317,26 @@ def resolve_relative_path(path: str) -> str:
 
 
 def get_video_dimensions(target_path: str) -> tuple:
-    """Get video width and height using ffprobe."""
-    command = [
-        "ffprobe", "-v", "error",
-        "-select_streams", "v:0",
-        "-show_entries", "stream=width,height",
-        "-of", "csv=p=0:s=x",
-        target_path,
-    ]
-    output = subprocess.check_output(command).decode().strip()
-    width, height = map(int, output.split("x"))
+    """Get video width and height using OpenCV metadata."""
+    capture = cv2.VideoCapture(target_path)
+    width = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
+    height = int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
+    capture.release()
+    if width <= 0 or height <= 0:
+        raise ValueError(f"Unable to read dimensions from {target_path}")
     return width, height
 
 
 def estimate_frame_count(target_path: str, fps: float = None) -> int:
-    """Estimate total frame count from video duration and fps."""
+    """Estimate total frame count using OpenCV metadata."""
+    try:
+        capture = cv2.VideoCapture(target_path)
+        frame_count = int(capture.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        capture.release()
+        if frame_count > 0:
+            return frame_count
+    except Exception:
+        pass
     if fps is None:
         fps = detect_fps(target_path)
-    command = [
-        "ffprobe", "-v", "error",
-        "-show_entries", "format=duration",
-        "-of", "csv=p=0",
-        target_path,
-    ]
-    try:
-        output = subprocess.check_output(command).decode().strip()
-        duration = float(output)
-        return int(duration * fps)
-    except Exception:
-        return 0
+    return int(max(fps, 1.0) * 60)
